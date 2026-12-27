@@ -33,7 +33,8 @@ class AuthManager:
 
     def _next_user_id(self, users: list[dict]) -> int:
         existing_ids = [int(u["user_id"]) for u in users if "user_id" in u]
-        return (max(existing_ids) + 1) if existing_ids else 1001
+        # ids 1..5000 belong to the sampled ratings users, so new accounts start at 10001
+        return max((max(existing_ids) + 1) if existing_ids else 0, 10001)
 
     def register_user(self, username: str, password: str) -> tuple[bool, str, dict | None]:
         clean_name = username.strip()
