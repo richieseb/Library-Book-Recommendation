@@ -1,6 +1,6 @@
 # Smart Library: Book Discovery, Hybrid Recommender & Resource Analytics
 
-A modular Python mini project for book discovery, personalized recommendations, and catalog engagement analytics. The Streamlit app runs on a small catalog (`books_clean.csv`, `ratings_synthetic.csv`). A separate evaluation script benchmarks the recommendation models on the public Goodbooks-10k dataset.
+A modular Python mini project for book discovery, personalized recommendations, and catalog engagement analytics. The Streamlit app runs on a 10,000-book catalogue built from the public Goodbooks-10k dataset. Evaluation scripts benchmark the recommendation models on Goodbooks-10k and on the original 347-book synthetic catalogue.
 
 Streamlit link: https://library-book-recommendation-richieseb.streamlit.app/
 
@@ -24,7 +24,16 @@ Streamlit link: https://library-book-recommendation-richieseb.streamlit.app/
 
 ## Dataset Summary
 
-### Library catalog (used by the Streamlit app)
+### Streamlit app catalogue (Goodbooks-10k)
+
+| Dataset | Rows | Key Columns & Stats |
+| :--- | :--- | :--- |
+| `data/books_goodbooks.csv` | 10,000 books | `book_id`, `isbn`, `title`, `author`, `genre` (Fiction / Non Fiction), `topic` and `category` (27 genre categories), `description` (author and most common user tags), `rating` (average Goodreads rating), `reviews` (ratings count), `availability_status` (all "Available") |
+| `data/ratings_goodbooks.csv` | 560,326 ratings | `user_id` (5,000 sampled users, remapped to 1–5000), `book_id`, `rating` (1–5) |
+
+The app derives `genre` and `topic` as proxies, since Goodbooks does not provide them. Shelf tags such as "to-read" and "favorites" are removed from the descriptions.
+
+### Original synthetic catalogue (used by `scripts/evaluate.py`)
 
 | Dataset | Rows | Key Columns & Stats |
 | :--- | :--- | :--- |
@@ -50,22 +59,25 @@ The evaluation uses the 2,000 most-rated books and 5,000 sampled users with at l
 ```text
 library-recommender/
 ├── data/
-│   ├── books_clean.csv
-│   ├── ratings_synthetic.csv
-│   └── goodbooks/                 # downloaded automatically, git-ignored
+│   ├── books_goodbooks.csv        # app catalogue (10,000 books)
+│   ├── ratings_goodbooks.csv      # app ratings (5,000 users)
+│   ├── books_clean.csv            # original synthetic catalogue
+│   ├── ratings_synthetic.csv      # original synthetic ratings
+│   └── goodbooks/                 # raw Goodbooks files, downloaded automatically, git-ignored
 ├── src/
 │   ├── __init__.py                # Exposes load_library_data at package level
 │   ├── data_loader.py             # Loads CSVs, enforces types, removes orphan/duplicate rows
 │   ├── search.py                  # Keyword + genre/topic/rating/price filtering and sorting
-│   ├── recommender.py             # HybridBookRecommender (TF-IDF + item similarity + popularity)
+│   ├── recommender.py             # HybridBookRecommender (sparse, computed on demand)
 │   ├── analytics.py               # compute_resource_analytics (low engagement, topic demand, gaps)
 │   ├── ratings.py                 # Rating submission and book summary refresh
 │   ├── catalogue.py               # Add, edit and delete books
 │   └── auth.py                    # Registration and login (PBKDF2 password hashing)
 ├── scripts/
-│   ├── prepare_dataset.py         # Builds the catalog CSVs
-│   ├── evaluate.py                # Holdout evaluation on the synthetic catalog
-│   └── goodbooks_eval.py          # 5-fold evaluation on Goodbooks-10k
+│   ├── prepare_goodbooks_app.py   # Builds the 10,000-book app catalogue and ratings
+│   ├── goodbooks_eval.py          # 5-fold evaluation on Goodbooks-10k
+│   ├── evaluate.py                # Holdout evaluation on the synthetic catalogue
+│   └── prepare_dataset.py         # Builds the original synthetic catalogue
 ├── app.py                         # Streamlit UI
 ├── goodbooks_results.csv          # Output of goodbooks_eval.py
 ├── evaluation_results.csv         # Output of evaluate.py
@@ -90,7 +102,10 @@ pip install -r requirements.txt
 
 ## Run the app
 
+The app reads `data/books_goodbooks.csv` and `data/ratings_goodbooks.csv`, which are included in the repository. To rebuild them from the raw Goodbooks files, run this from the repository root:
+
 ```bash
+python scripts/prepare_goodbooks_app.py
 streamlit run app.py
 ```
 
@@ -126,16 +141,16 @@ Random guessing gives a HitRate@10 of about 0.005. Metrics are in `goodbooks_res
 
 ### 2. Synthetic catalog holdout (`scripts/evaluate.py`)
 
-Leave-one-out on the 347-book catalog, repeated over five seeds, checking whether one held-out liked book appears in the top 10. Results are in `evaluation_results.csv`.
+Leave-one-out on the 347-book synthetic catalogue, repeated over five seeds, checking whether one held-out liked book appears in the top 10. Results are in `evaluation_results.csv`.
 
 | Strategy | HitRate@10 | MRR@10 | Coverage |
 | :--- | :---: | :---: | :---: |
 | Popularity (cold-start) | 0.057 ± 0.005 | 0.021 ± 0.004 | 0.029 |
 | Content-Based | 0.241 ± 0.008 | 0.075 ± 0.005 | 0.756 ± 0.006 |
-| Collaborative | 0.211 ± 0.010 | 0.051 ± 0.005 | 0.963 ± 0.010 |
-| Hybrid (α = 0.5) | 0.255 ± 0.013 | 0.074 ± 0.007 | 0.860 ± 0.006 |
+| Collaborative | 0.148 ± 0.007 | 0.037 ± 0.004 | 0.953 ± 0.007 |
+| Hybrid (α = 0.5) | 0.262 ± 0.017 | 0.077 ± 0.006 | 0.870 ± 0.008 |
 
-The synthetic ratings may favour genre-based content matching, so these results should be read with that in mind.
+The collaborative score changed in this version. It is now normalised by the similarity to the books the user has rated, which avoids a bias in the earlier version and makes the model scale to 10,000 books. On this small synthetic data it is less accurate than before, while the hybrid is slightly better. The synthetic ratings may favour genre-based content matching, so read these results with that in mind.
 
 ---
 
@@ -189,6 +204,7 @@ python scripts/prepare_dataset.py
 
 ## Limitations
 
-* The Streamlit app uses the 347-book synthetic catalog. The Goodbooks models are evaluated offline and are not yet connected to the app.
-* Book descriptions are generated from title, author and category. Goodbooks has no descriptions, so the content model uses user tags instead.
+* Goodbooks has no book descriptions, so the content model uses author names and user tags. Genre and topic are proxies derived from the tags.
+* Every book is marked "Available" because Goodbooks has no loan data, so the availability filter has no effect.
 * Ratings and user accounts are saved to local CSV and JSON files. Hosted platforms may not keep these changes across restarts.
+* New user accounts start at ID 10001. If `data/users.json` contains accounts created before this change, delete it so their IDs do not clash with the sampled ratings users.
