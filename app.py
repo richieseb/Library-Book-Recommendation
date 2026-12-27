@@ -10,8 +10,8 @@ from src.search import search_books
 
 st.set_page_config(page_title="Library Recommendation System", layout="wide")
 
-BOOKS_PATH = "data/books_clean.csv"
-RATINGS_PATH = "data/ratings_synthetic.csv"
+BOOKS_PATH = "data/books_goodbooks.csv"
+RATINGS_PATH = "data/ratings_goodbooks.csv"
 USERS_PATH = "data/users.json"
 
 
@@ -118,10 +118,14 @@ with tab_search:
         min_rating=min_r,
         sort_by=sort_col,
         ascending=asc,
-        limit=30,
+        limit=len(books),
     )
-    st.caption(f"Found {len(search_df)} matching book(s)")
-    st.dataframe(search_df, use_container_width=True, hide_index=True)
+    total_matches = len(search_df)
+    show_n = st.number_input(
+        "Rows to show", min_value=10, max_value=500, value=50, step=10
+    )
+    st.caption(f"Found {total_matches} matching book(s); showing {min(int(show_n), total_matches)}")
+    st.dataframe(search_df.head(int(show_n)), use_container_width=True, hide_index=True)
 
 # --- Tab 2: Content-Based, Collaborative & Hybrid Recommendations (Top 5 or 10) ---
 with tab_rec:
