@@ -9,8 +9,14 @@ Metrics: HitRate@10 (share of users whose held-out book is in the top 10),
 MRR@10 (mean reciprocal rank), and catalogue coverage (share of distinct books
 ever recommended). The popularity fallback is reported as the cold-start baseline.
 """
+import os
+import sys
+
 import numpy as np
 import pandas as pd
+
+# make the repository root importable when run as scripts/evaluate.py
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.data_loader import load_library_data
 from src.recommender import HybridBookRecommender
@@ -87,7 +93,7 @@ def main():
     print(f"Users evaluated per seed: {len(make_split(ratings, 0)[1])}")
     print(f"Random-guess HitRate@10 (approx): {K / (books.shape[0] - 26):.3f}")
     print(summary.to_string())
-    df.to_csv("evaluation_results.csv", index=False)
+    df.to_csv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "evaluation_results.csv"), index=False)
 
 
 if __name__ == "__main__":
