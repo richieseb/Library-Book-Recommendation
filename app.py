@@ -1,18 +1,31 @@
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
 from src.auth import AuthManager
 from src.catalogue import add_book, delete_book, update_book
 from src.data_loader import load_library_data, save_library_data
+from src.analytics import compute_resource_analytics
 from src.ratings import submit_rating
 from src.recommender import HybridBookRecommender
 from src.search import search_books
 
 st.set_page_config(page_title="Library Recommendation System", layout="wide")
 
-BOOKS_PATH = "data/books_goodbooks.csv"
-RATINGS_PATH = "data/ratings_goodbooks.csv"
-USERS_PATH = "data/users.json"
+# Paths are resolved from this file's location, so they work whatever folder the app is started from
+BASE_DIR = Path(__file__).resolve().parent
+BOOKS_PATH = str(BASE_DIR / "data" / "books_goodbooks.csv")
+RATINGS_PATH = str(BASE_DIR / "data" / "ratings_goodbooks.csv")
+USERS_PATH = str(BASE_DIR / "data" / "users.json")
+
+for _required in (BOOKS_PATH, RATINGS_PATH):
+    if not Path(_required).exists():
+        st.error(
+            f"Missing data file: {Path(_required).relative_to(BASE_DIR)}. "
+            "Make sure the data folder is in the repository with this file in it."
+        )
+        st.stop()
 
 
 def _init_state() -> None:
@@ -86,8 +99,8 @@ with st.sidebar:
 
 st.title("Smart Library Book Discovery & Recommendation System")
 
-tab_search, tab_rec, tab_rate, tab_catalogue = st.tabs(
-    ["Search Books", "Recommendations", "Rate Books (1-5)", "Catalogue Management"]
+tab_search, tab_rec, tab_rate, tab_catalogue, tab_analytics = st.tabs(
+    ["Search Books", "Recommendations", "Rate Books (1-5)", "Catalogue Management", "Resource Analytics"]
 )
 
 # --- Tab 1: Book Searching ---
@@ -314,3 +327,24 @@ with tab_catalogue:
                 st.rerun()
             else:
                 st.warning(msg)
+
+# --- Tab 5: Resource Analytics ---
+with tab_analytics:
+    st.subheader("Resource Analytics")
+    st.caption("How the catalogue is being used. Interaction counts come from the ratings in the app.")
+    analytics = compute_resource_analytics(st.session_state.books, st.session_state.ratings)
+
+    st.markdown("**Under-used books**: the 15 books with the fewest interactions, then the fewest reviews.")
+    st.dataframe(analytics["underutilized_books"], use_container_width=True, hide_index=True)
+
+    st.markdown("**Demand by genre and topic**: total interactions per topic, highest first.")
+    demand = analytics["topic_demand"]
+    st.dataframe(demand, use_container_width=True, hide_index=True)
+    top_demand = demand.head(10).set_index("topic")["total_interactions"]
+    st.bar_chart(top_demand)
+
+    st.markdown(
+        "**Discovery gaps**: well-rated books (at or above the catalogue median) "
+        "with few interactions (bottom quarter). These are good books readers are missing."
+    )
+    st.dataframe(analytics["discovery_gaps"], use_container_width=True, hide_index=True)
